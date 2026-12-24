@@ -2,13 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Electric Pink & Cobalt Blue Lily — Interactive Butterfly Garden</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
+<title>A Bloom for Emma</title>
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body {
     margin: 0;
     height: 100%;
+    height: 100dvh;
     background: #020308;
     overflow: hidden;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -21,6 +23,7 @@
     height: 100%;
     display: block;
     cursor: grab;
+    touch-action: none;
   }
   canvas:active { cursor: grabbing; }
 
@@ -71,11 +74,14 @@
   }
   #hint {
     position: fixed;
-    top: 16px;
+    top: calc(env(safe-area-inset-top, 0px) + 16px);
     left: 50%;
     transform: translateX(-50%);
+    width: max-content;
+    max-width: calc(100vw - 24px);
     color: rgba(195, 215, 255, 0.65);
     font-size: 11.5px;
+    line-height: 1.4;
     letter-spacing: 0.04em;
     background: rgba(10, 14, 24, 0.55);
     backdrop-filter: blur(8px);
@@ -84,13 +90,63 @@
     border-radius: 999px;
     border: 1px solid rgba(100, 160, 255, 0.16);
     pointer-events: none;
-    white-space: nowrap;
+    text-align: center;
     z-index: 10;
+  }
+  #hint .mobile-hint { display: none; }
+  #message {
+    position: fixed;
+    top: calc(env(safe-area-inset-top, 0px) + 58px);
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: calc(100vw - 24px);
+    margin: 0;
+    padding: 8px 14px;
+    border: 1px solid rgba(240, 125, 205, 0.3);
+    border-radius: 16px;
+    background: rgba(12, 16, 28, 0.68);
+    color: rgba(255, 239, 250, 0.96);
+    font-size: clamp(14px, 3.5vw, 17px);
+    line-height: 1.4;
+    text-align: center;
+    text-shadow: 0 0 12px rgba(240, 90, 190, 0.55);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+    pointer-events: none;
+    z-index: 10;
+  }
+  #message span {
+    color: rgba(185, 207, 255, 0.9);
+    white-space: nowrap;
+  }
+  @media (max-width: 480px), (max-height: 480px), (pointer: coarse) {
+    #hint .desktop-hint { display: none; }
+    #hint .mobile-hint { display: inline; }
+    #message { top: calc(env(safe-area-inset-top, 0px) + 68px); }
+    #hud {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      justify-content: center;
+      width: min(calc(100vw - 24px), 360px);
+      border-radius: 20px;
+      bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+      overflow: visible;
+    }
+    .pill {
+      width: 100%;
+      min-height: 44px;
+      padding: 8px 10px;
+      font-size: 13px;
+      white-space: normal;
+    }
   }
 </style>
 </head>
 <body>
-<div id="hint">Drag to Orbit · Click Anywhere to Summon Butterflies · Scroll to Zoom</div>
+<div id="hint"><span class="desktop-hint">Drag to Orbit · Click Anywhere to Summon Butterflies · Scroll to Zoom</span><span class="mobile-hint">Drag to Orbit · Pinch to Zoom · Tap to Summon</span></div>
+<p id="message">Merry Christmas, Emma. I miss you. I love you. <span>— Felipe</span></p>
 <canvas id="gl"></canvas>
 <div id="hud">
   <button class="pill active" id="btnAuto">Auto Orbit</button>
@@ -102,7 +158,9 @@
 <script>
 const TAU = Math.PI * 2;
 const cv = document.getElementById('gl');
-const gl = cv.getContext('webgl', { antialias: true, alpha: false, preserveDrawingBuffer: true });
+const MOBILE_MODE = window.matchMedia('(pointer: coarse)').matches || Math.min(window.innerWidth, window.innerHeight) <= 600;
+const SCENE_DETAIL = MOBILE_MODE ? 0.65 : 1;
+const gl = cv.getContext('webgl', { antialias: !MOBILE_MODE, alpha: false, preserveDrawingBuffer: false });
 
 let _s = 20261208;
 function rand() { _s = (_s * 1664525 + 1013904223) >>> 0; return _s / 4294967296; }
@@ -203,7 +261,7 @@ const C = {
 function addPetal(fr, o, mode, nPts, nHair, isHero) {
   const S = petalSurface(o);
   const spots = [];
-  for (let i = 0; i < (mode === 'lily' ? 130 : mode === 'wilt' ? 55 : 0); i++) {
+  for (let i = 0; i < Math.round((mode === 'lily' ? 130 : mode === 'wilt' ? 55 : 0) * SCENE_DETAIL); i++) {
     spots.push([0.07 + 0.58 * Math.pow(rand(), 1.22), rnd(-0.78, 0.78), rnd(0.0045, 0.012) * o.L]);
   }
 
@@ -306,11 +364,11 @@ function petalOpts(L, az, inner, droop) {
 
 function addLily(center, axis, L, opts = {}) {
   const fr = frame(center, axis), base = rnd(0, TAU), droop = !!opts.wilt;
-  const n = opts.n || 16000;
+  const n = Math.round((opts.n || 16000) * SCENE_DETAIL);
   for (let k = 0; k < 2; k++) {
     for (let i = 0; i < 3; i++) {
       const az = base + i * TAU / 3 + (k ? TAU / 6 : 0) + rnd(-0.11, 0.11);
-      addPetal(fr, petalOpts(L, az, k === 1, droop), droop ? 'wilt' : 'lily', k ? n : n * 0.82 | 0, droop ? 420 : 780, !!opts.hero && k === 1);
+      addPetal(fr, petalOpts(L, az, k === 1, droop), droop ? 'wilt' : 'lily', k ? n : n * 0.82 | 0, Math.round((droop ? 420 : 780) * SCENE_DETAIL), !!opts.hero && k === 1);
     }
   }
   if (!droop) {
@@ -323,7 +381,7 @@ function addLily(center, axis, L, opts = {}) {
         const r = spread * len * t * t, z = len * t * (1 - 0.15 * t);
         return [ca * r, sa * r, z];
       };
-      for (let k = 0; k < 560; k++) {
+      for (let k = 0; k < Math.round(560 * SCENE_DETAIL); k++) {
         const t = rand(), p = at(t), j = 0.007 * L;
         const c = pist ? mix3([0.46, 0.94, 0.44], [0.16, 0.34, 0.82], smooth(0.65, 1.0, t))
                        : mix3([0.52, 0.96, 0.46], [0.96, 0.90, 0.98], t);
@@ -337,7 +395,7 @@ function addLily(center, axis, L, opts = {}) {
         landingSpots.push({ pos: fr.pt(tip), normal: norm([0, 0.5, 0.86]), occupied: false });
       }
 
-      for (let k = 0; k < (pist ? 200 : 460); k++) {
+      for (let k = 0; k < Math.round((pist ? 200 : 460) * SCENE_DETAIL); k++) {
         const s = rnd(-1, 1), th = rnd(0, TAU), rr = (pist ? 0.025 : 0.024) * L * Math.sqrt(1 - s * s);
         const along = pist ? ax : side, o = cross(along, pist ? side : ax), hl = (pist ? 0.024 : 0.084) * L;
         const p = [0, 1, 2].map(q => tip[q] + along[q] * s * hl + (o[q] * Math.cos(th) + (pist ? side[q] : ax[q]) * Math.sin(th)) * rr);
@@ -350,12 +408,12 @@ function addLily(center, axis, L, opts = {}) {
 
 function addLeaf(origin, axis, az, L) {
   const fr = frame(origin, axis);
-  addPetal(fr, { L, W: L * 0.145, az, phi0: rnd(0.85, 1.25), a1: rnd(0.25, 0.65), a2: rnd(0, 0.45), tw: rnd(-0.5, 0.5), bend: rnd(-0.12, 0.12), k: 0.45, ruf: 0.06, fr: 9, ph: rnd(0, TAU) }, 'leaf', 6500, 180, false);
+  addPetal(fr, { L, W: L * 0.145, az, phi0: rnd(0.85, 1.25), a1: rnd(0.25, 0.65), a2: rnd(0, 0.45), tw: rnd(-0.5, 0.5), bend: rnd(-0.12, 0.12), k: 0.45, ruf: 0.06, fr: 9, ph: rnd(0, TAU) }, 'leaf', Math.round(6500 * SCENE_DETAIL), Math.round(180 * SCENE_DETAIL), false);
 }
 
 function addBud(center, axis, L) {
   const fr = frame(center, axis);
-  for (let i = 0; i < 9500; i++) {
+  for (let i = 0; i < Math.round(9500 * SCENE_DETAIL); i++) {
     const s = rand(), th = rnd(0, TAU), rib = Math.cos(3 * th);
     const rad = 0.18 * L * Math.pow(Math.sin(Math.PI * Math.pow(s, 0.72)), 0.8) * (1 + 0.1 * rib);
     const p = fr.pt([rad * Math.cos(th), rad * Math.sin(th), s * L]);
@@ -377,7 +435,7 @@ function addBud(center, axis, L) {
 }
 
 function addStem(a, ctrl, b, rad) {
-  for (let i = 0; i < 4200; i++) {
+  for (let i = 0; i < Math.round(4200 * SCENE_DETAIL); i++) {
     const t = rand(), m = 1 - t, th = rnd(0, TAU);
     const c = [0, 1, 2].map(q => m * m * a[q] + 2 * m * t * ctrl[q] + t * t * b[q]);
     const n = [Math.cos(th), 0, Math.sin(th)];
@@ -422,7 +480,7 @@ function buildScene() {
     bins.get(k).push(i);
   });
   let made = 0, guard = 0;
-  while (made < 6200 && guard++ < 220000) {
+  while (made < Math.round(6200 * SCENE_DETAIL) && guard++ < 220000) {
     const a = surfSamples[rand() * surfSamples.length | 0];
     const row = bins.get(Math.floor(a[1] / bh) + (rand() * 3 | 0) - 1);
     if (!row) continue;
@@ -436,7 +494,7 @@ function buildScene() {
   }
 
   // Floating luminous nectar & cobalt stardust motes around the blooms
-  for (let i = 0; i < 420; i++) {
+  for (let i = 0; i < Math.round(420 * SCENE_DETAIL); i++) {
     const ang = rnd(0, TAU), rad = rnd(0.3, 2.3), y = rnd(-2.0, 2.1);
     const p = [Math.cos(ang) * rad, y, Math.sin(ang) * rad * 0.7 + 0.3];
     const pick = rand();
@@ -453,7 +511,7 @@ function buildButterflyTemplate() {
   const forePts = [], hindPts = [], bodyPts = [];
   // Forewing + Hindwing points in butterfly local coords:
   // X > 0 = right wing, Y = forward/back along body, Z = up
-  for (let i = 0; i < 1650; i++) {
+  for (let i = 0; i < Math.round(1650 * SCENE_DETAIL); i++) {
     const u = Math.pow(rand(), 0.75); // radial span 0 -> 1
     const v = rnd(-1, 1);             // chordwise -1 (back) -> +1 (leading edge)
     // Swallowtail upper forewing silhouette
@@ -475,7 +533,7 @@ function buildButterflyTemplate() {
     forePts.push({ x, y, z, col, size: rnd(1.5, 2.7) });
   }
 
-  for (let i = 0; i < 1150; i++) {
+  for (let i = 0; i < Math.round(1150 * SCENE_DETAIL); i++) {
     const u = Math.pow(rand(), 0.78);
     const v = rnd(-1, 1);
     const chord = Math.sin(Math.PI * Math.pow(u, 0.62)) * 0.85;
@@ -787,7 +845,7 @@ function bind(o) {
 // ============================================================================
 let W, H, DPR;
 function resize() {
-  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  DPR = Math.min(window.devicePixelRatio || 1, MOBILE_MODE ? 1.5 : 2);
   W = innerWidth; H = innerHeight;
   cv.width = W * DPR; cv.height = H * DPR;
   gl.viewport(0, 0, cv.width, cv.height);
@@ -795,31 +853,56 @@ function resize() {
 addEventListener('resize', resize);
 resize();
 
-const cam = { yaw: 0, pitch: 0.04, tYaw: 0, tPitch: 0.04, dragging: false, lx: 0, ly: 0, moved: false };
+const cam = { yaw: 0, pitch: 0.04, tYaw: 0, tPitch: 0.04, dragging: false, moved: false };
 const zoom = { cur: 1.08, target: 1.08 }; // Closer default framing so flowers fill the screen
+const activePointers = new Map();
+let pinchDistance = 0;
 let autoOrbit = true;
 let nectarPulse = 0.25;
 
 cv.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   cam.dragging = true;
-  cam.moved = false;
-  cam.lx = e.clientX;
-  cam.ly = e.clientY;
+  if (activePointers.size === 1) {
+    cam.moved = false;
+  } else {
+    cam.moved = true;
+    const points = Array.from(activePointers.values());
+    pinchDistance = Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y);
+  }
 });
 
 addEventListener('pointermove', e => {
-  if (!cam.dragging) return;
-  const dx = e.clientX - cam.lx;
-  const dy = e.clientY - cam.ly;
+  const previous = activePointers.get(e.pointerId);
+  if (!previous) return;
+  const dx = e.clientX - previous.x;
+  const dy = e.clientY - previous.y;
+  activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+  if (activePointers.size >= 2) {
+    const points = Array.from(activePointers.values());
+    const distance = Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y);
+    if (pinchDistance > 0 && distance > 0) {
+      zoom.target = clamp(zoom.target * distance / pinchDistance, 0.70, 2.20);
+    }
+    pinchDistance = distance;
+    cam.moved = true;
+    return;
+  }
+
   if (Math.hypot(dx, dy) > 4) cam.moved = true;
   cam.tYaw += dx * 0.0065;
   cam.tPitch = clamp(cam.tPitch + dy * 0.0055, -0.75, 0.75);
-  cam.lx = e.clientX;
-  cam.ly = e.clientY;
 });
 
-addEventListener('pointerup', e => {
-  if (cam.dragging && !cam.moved) {
+function endPointer(e, cancelled = false) {
+  if (!activePointers.has(e.pointerId)) return;
+  const shouldSummon = activePointers.size === 1 && !cam.moved && !cancelled;
+  activePointers.delete(e.pointerId);
+  pinchDistance = 0;
+
+  if (shouldSummon) {
     // Click anywhere on canvas to summon the butterflies toward that 3D spot!
     const nx = (e.clientX / W) * 2 - 1;
     const ny = -(e.clientY / H) * 2 + 1;
@@ -837,8 +920,14 @@ addEventListener('pointerup', e => {
       ];
     });
   }
-  cam.dragging = false;
-});
+
+  if (cancelled) cam.moved = true;
+  cam.dragging = activePointers.size > 0;
+  if (!cam.dragging) cam.moved = false;
+}
+
+addEventListener('pointerup', e => endPointer(e));
+addEventListener('pointercancel', e => endPointer(e, true));
 
 addEventListener('wheel', e => {
   e.preventDefault();
